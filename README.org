@@ -1,0 +1,65 @@
+#+TITLE: organon
+#+AUTHOR: Glenn Thompson
+#+OPTIONS: toc:2
+
+* organon
+
+A Common Lisp org-mode parser and generator. Reads org files into an
+AST, lets you query and manipulate the tree, and emits valid org back
+out.
+
+Named for Aristotle's treatise on logic — a tool for parsing structured
+thought.
+
+** Use cases
+
+- Server-side org processing
+- Converting logs to org
+- Generating README.org files programmatically
+- Extracting source blocks from org documents
+- Querying headlines by tag, path, or TODO state
+
+** Example
+
+#+BEGIN_SRC lisp
+  (ql:quickload :organon)
+
+  ;; Parse a file
+  (defparameter *doc* (organon:parse-org
+                       (uiop:read-file-string "README.org")))
+
+  ;; Query headlines by tag
+  (organon:find-headlines-by-tag *doc* "code")
+
+  ;; Find a headline by its title path
+  (organon:find-headline-by-path *doc* '("Tasks" "Buy milk"))
+
+  ;; Extract all lisp source blocks
+  (organon:find-code-blocks-by-language *doc* "lisp")
+
+  ;; All unique tags in the document
+  (organon:all-tags *doc*)
+
+  ;; Emit back to org text
+  (organon:emit-org *doc*)
+#+END_SRC
+
+** Supported node types
+
+- Headlines (level, TODO, priority, tags, children)
+- Paragraphs
+- Source code blocks (~#+BEGIN_SRC~ / ~#+END_SRC~)
+- Ordered and unordered lists
+- Tables (with separator handling)
+- Comments
+- Keywords (~#+TITLE:~ etc.)
+
+** Test
+
+#+BEGIN_SRC bash
+make test
+#+END_SRC
+
+** License
+
+MIT

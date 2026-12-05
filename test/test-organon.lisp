@@ -178,3 +178,59 @@ Task body.")
           (re (organon:find-headline-by-path reparsed '("Task"))))
       (is (string= (organon:planning-scheduled (organon:headline-planning orig))
                    (organon:planning-scheduled (organon:headline-planning re)))))))
+
+;;; --- Generic blocks ---
+
+(test parse-quote-block
+  (let ((doc (organon:parse-org
+              "#+BEGIN_QUOTE
+This is quoted text.
+It can span lines.
+#+END_QUOTE")))
+    (let ((blocks (remove-if-not #'organon:org-block-p (organon:document-children doc))))
+      (is (= 1 (length blocks)))
+      (is (string= "QUOTE" (organon:org-block-block-type (first blocks))))
+      (is (search "quoted text" (organon:org-block-content (first blocks)))))))
+
+(test parse-example-block
+  (let ((doc (organon:parse-org
+              "#+BEGIN_EXAMPLE
+$ command here
+output line
+#+END_EXAMPLE")))
+    (let ((blocks (remove-if-not #'organon:org-block-p (organon:document-children doc))))
+      (is (= 1 (length blocks)))
+      (is (string= "EXAMPLE" (organon:org-block-block-type (first blocks)))))))
+
+(test parse-verse-block
+  (let ((doc (organon:parse-org
+              "#+BEGIN_VERSE
+Roses are red
+Violets are blue
+#+END_VERSE")))
+    (let ((blocks (remove-if-not #'organon:org-block-p (organon:document-children doc))))
+      (is (= 1 (length blocks)))
+      (is (string= "VERSE" (organon:org-block-block-type (first blocks))))
+      (is (search "Roses" (organon:org-block-content (first blocks)))))))
+
+(test parse-comment-block
+  (let ((doc (organon:parse-org
+              "#+BEGIN_COMMENT
+This is hidden
+#+END_COMMENT")))
+    (let ((blocks (remove-if-not #'organon:org-block-p (organon:document-children doc))))
+      (is (= 1 (length blocks)))
+      (is (string= "COMMENT" (organon:org-block-block-type (first blocks)))))))
+
+(test round-trip-quote-block
+  (let* ((org-text "#+BEGIN_QUOTE
+some quoted text
+#+END_QUOTE")
+         (doc (organon:parse-org org-text))
+         (emitted (organon:emit-org doc))
+         (reparsed (organon:parse-org emitted)))
+    (let ((orig (remove-if-not #'organon:org-block-p (organon:document-children doc)))
+          (re (remove-if-not #'organon:org-block-p (organon:document-children reparsed))))
+      (is (= 1 (length re)))
+      (is (string= (organon:org-block-content (first orig))
+                   (organon:org-block-content (first re)))))))

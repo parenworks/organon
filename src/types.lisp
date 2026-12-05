@@ -54,3 +54,8 @@
   "A keyword line (#+KEY: VALUE)."
   key
   value)
+
+(defstruct org-block
+  "A generic block node (#+BEGIN_QUOTE, #+BEGIN_EXAMPLE, etc.)."
+  block-type                              ; "QUOTE", "EXAMPLE", "VERSE", "COMMENT"
+  content)

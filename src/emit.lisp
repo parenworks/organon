@@ -18,7 +18,8 @@
     (table (emit-table node out))
     (comment (emit-comment node out))
     (org-keyword (emit-org-keyword node out))
-    (property-drawer (emit-property-drawer node out))))
+    (property-drawer (emit-property-drawer node out))
+    (org-block (emit-org-block node out))))
 
 (defun emit-headline (node out)
   (let ((stars (make-string (headline-level node) :initial-element #\*)))
@@ -82,3 +83,10 @@
   (dolist (prop (property-drawer-properties node))
     (format out ":~a: ~a~%" (car prop) (cdr prop)))
   (format out ":END:~%~%"))
+
+
+(defun emit-block (node out)
+  (format out "#+BEGIN_~a~%~a~%#+END_~a~%~%"
+          (org-block-block-type node)
+          (org-block-content node)
+          (org-block-block-type node)))

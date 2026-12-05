@@ -85,4 +85,8 @@
            #:planning-closed
            #:headline-properties
            #:headline-planning
-           #:get-property))
+           #:get-property
+           #:org-block
+           #:org-block-block-type
+           #:org-block-content
+           #:org-block-p))

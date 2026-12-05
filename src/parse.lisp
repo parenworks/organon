@@ -150,6 +150,13 @@ Returns (values node next-index) or (values nil next) to skip."
       ;; Begin source block
       ((search "#+BEGIN_SRC" line)
        (parse-code-block lines i))
+      ;; Generic blocks: QUOTE, EXAMPLE, VERSE, COMMENT
+      ((and (> (length line) 8)
+            (string= line "#+BEGIN_" :end1 8)
+            (member (subseq line 8 (position #\  line :start 8 :end (min (length line) 20)))
+                    '("QUOTE" "EXAMPLE" "VERSE" "COMMENT")
+                    :test #'string=))
+       (parse-block lines i))
       ;; Other keyword
       ((and (> (length line) 1)
             (string= line "#+" :end1 2))
@@ -303,3 +310,22 @@ shallow enough to be siblings of parent-level."
                        props)))
           (incf j))
     (cons (make-property-drawer :properties (nreverse props)) j)))
+
+
+(defun parse-block (lines i)
+  "Parse a generic #+BEGIN_QUOTE/EXAMPLE/VERSE/COMMENT block.
+Returns (node . next-i)."
+  (let* ((line (nth i lines))
+         (type-end (or (position #\  line :start 8) (length line)))
+         (block-type (subseq line 8 type-end))
+         (end-marker (format nil "#+END_~a" block-type))
+         (content '())
+         (j (1+ i)))
+    (loop while (< j (length lines))
+          for l = (nth j lines)
+          until (string= l end-marker)
+          do (push l content)
+          (incf j))
+    (cons (make-org-block :block-type block-type
+                      :content (format nil "~{~a~^~%~}" (nreverse content)))
+          (1+ j))))

@@ -54,6 +54,9 @@
   (format out "~a~%~%" (paragraph-text node)))
 
 (defun emit-code-block (node out)
+  ;; Emit #+HEADER: lines when present
+  (dolist (header (code-block-header-params node))
+    (format out "#+HEADER: ~a: ~a~%" (car header) (cdr header)))
   (format out "#+BEGIN_SRC ~a~@[ ~{~a~^ ~}~]~%~a~%#+END_SRC~%~%"
           (code-block-language node)
           (code-block-params node)

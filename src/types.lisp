@@ -35,7 +35,8 @@
   "A source code block (#+BEGIN_SRC...#+END_SRC)."
   language
   params
-  content)
+  content
+  header-params)                          ; alist from #+HEADER: lines
 
 (defstruct list-node
   "A list (- or 1. items)."
@@ -58,7 +59,8 @@
 (defstruct org-block
   "A generic block node (#+BEGIN_QUOTE, #+BEGIN_EXAMPLE, etc.)."
   block-type                              ; "QUOTE", "EXAMPLE", "VERSE", "COMMENT"
-  content)
+  content
+  header-params)                          ; alist from #+HEADER: lines
 
 (defstruct named-block
   "A named block: a code-block or org-block preceded by #+NAME:.

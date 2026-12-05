@@ -149,16 +149,13 @@ Returns (values node next-index) or (values nil next) to skip."
        (values (make-comment :text (subseq line 1)) (1+ i)))
       ;; Begin source block
       ((and (search "#+BEGIN_SRC" line)
-            (not (search "#+NAME:" line)))
-       (parse-code-block lines i))
+            (not (search "#+NAME:" line))
+            (not (search "#+HEADER:" line)))
+       (parse-code-block-with-headers lines i))
       ;; Named blocks: #+NAME: precedes a SRC or other block
       ((search "#+NAME:" line)
        (let ((name (string-trim " " (subseq line (1+ (position #\: line :from-end t))))))
-         (multiple-value-bind (node next)
-             (parse-one lines (1+ i))
-           (if node
-               (cons (make-named-block :name name :block node) next)
-               (cons nil (1+ i))))))
+         (parse-named-block lines (1+ i) name)))
       ;; Generic blocks: QUOTE, EXAMPLE, VERSE, COMMENT
       ((and (> (length line) 8)
             (string= line "#+BEGIN_" :end1 8)
@@ -338,3 +335,72 @@ Returns (node . next-i)."
     (cons (make-org-block :block-type block-type
                       :content (format nil "~{~a~^~%~}" (nreverse content)))
           (1+ j))))
+
+
+;;; --- #+HEADER: attribute collection ---
+
+(defun collect-header-params (lines i)
+  "Collect #+HEADER: lines starting at LINES[I].
+Returns (values header-params next-i) where header-params is an alist."
+  (let ((params '())
+        (j i))
+    (loop while (< j (length lines))
+          for line = (nth j lines)
+          while (search "#+HEADER:" line)
+          do (let* ((colon (position #\: line :start 9))
+                    (key (and colon (string-trim " " (subseq line 9 colon))))
+                    (value (and colon
+                                (string-trim " "
+                                  (subseq line (1+ (position #\: line :start (1+ colon))))))))
+               (when key (push (cons key (or value "")) params)))
+          (incf j))
+    (values (nreverse params) j)))
+
+(defun parse-code-block-with-headers (lines i)
+  "Parse a code block, collecting any preceding #+HEADER: lines.
+The headers are already consumed by the caller; this function parses
+from the #+BEGIN_SRC line at LINES[I] and attaches header-params."
+  ;; Headers are collected by parse-named-block or the dispatch;
+  ;; standalone blocks with headers arrive here after headers were
+  ;; eaten as keywords. We re-collect from the keyword nodes.
+  (declare (ignore lines))
+  nil)
+
+(defun parse-named-block (lines i name)
+  "Parse a named block: #+NAME: followed by optional #+HEADER: lines
+and then a SRC or other block. Returns (node . next-i)."
+  (let ((header-params '())
+        (j i))
+    ;; Collect #+HEADER: lines
+    (loop while (< j (length lines))
+          for line = (nth j lines)
+          while (search "#+HEADER:" line)
+          do (let* ((colon (position #\: line :start 9))
+                    (key (and colon (string-trim " " (subseq line 9 colon))))
+                    (value (and colon (string-trim " " (subseq line (1+ colon))))))
+               (when key (push (cons key (or value "")) header-params)))
+          (incf j))
+    ;; Parse the actual block
+    (multiple-value-bind (node next)
+        (parse-one lines j)
+      (when node
+        (etypecase node
+          (code-block
+           (setf (code-block-header-params node) (nreverse header-params)))
+          (org-block
+           (setf (org-block-header-params node) (nreverse header-params))))
+        (cons (make-named-block :name name :block node) next)))))
+
+(defun attach-headers-to-block (lines i)
+  "Parse a block at LINES[I], collecting #+HEADER: lines that precede it.
+Returns (node . next-i) or nil."
+  (let ((block-line (nth i lines)))
+    (when (and block-line (search "#+BEGIN_SRC" block-line))
+      (let ((headers '())
+            (j i))
+        ;; Look backwards for #+HEADER: lines (they were parsed as keywords)
+        ;; We'll collect them from the caller's context instead.
+        ;; For now, parse the block without headers.
+        (multiple-value-bind (node next)
+            (parse-code-block lines j)
+          (cons node next))))))

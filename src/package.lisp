@@ -97,4 +97,6 @@
            #:inline-source-language
            #:inline-source-header
            #:inline-source-code
-           #:inline-source-p))
+           #:inline-source-p
+           #:code-block-header-params
+           #:org-block-header-params))

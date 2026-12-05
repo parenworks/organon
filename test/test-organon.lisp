@@ -121,3 +121,60 @@ Some code:
               document)
     ;; Fallback: use the title
     (list (headline-title headline))))
+
+;;; --- Property drawers and planning ---
+
+(test parse-property-drawer
+  (let ((doc (organon:parse-org
+              "* Headline
+:PROPERTIES:
+:CUSTOM_ID: my-section
+:CREATED: [2026-12-05]
+:END:
+Some content.")))
+    (let ((hl (organon:find-headline-by-path doc '("Headline"))))
+      (is hl)
+      (is (organon:headline-properties hl))
+      (is (equal '(("CUSTOM_ID" . "my-section") ("CREATED" . "[2026-12-05]"))
+                 (organon:property-drawer-properties
+                  (organon:headline-properties hl)))))))
+
+(test parse-planning-metadata
+  (let ((doc (organon:parse-org
+              "* TODO Task
+SCHEDULED: <2026-12-10 Tue>
+DEADLINE: <2026-12-15 Tue>
+Some content.")))
+    (let ((hl (organon:find-headline-by-path doc '("Task"))))
+      (is hl)
+      (is (organon:headline-planning hl))
+      (is (string= "<2026-12-10 Tue>"
+                   (organon:planning-scheduled (organon:headline-planning hl))))
+      (is (string= "<2026-12-15 Tue>"
+                   (organon:planning-deadline (organon:headline-planning hl)))))))
+
+(test round-trip-with-properties
+  (let* ((org-text "* Section
+:PROPERTIES:
+:ID: abc123
+:END:
+Content here.")
+         (doc (organon:parse-org org-text))
+         (emitted (organon:emit-org doc))
+         (reparsed (organon:parse-org emitted)))
+    (let ((orig (organon:find-headline-by-path doc '("Section")))
+          (re (organon:find-headline-by-path reparsed '("Section"))))
+      (is (equal (organon:property-drawer-properties (organon:headline-properties orig))
+                 (organon:property-drawer-properties (organon:headline-properties re)))))))
+
+(test round-trip-with-planning
+  (let* ((org-text "* TODO Task
+SCHEDULED: <2026-12-10 Tue>
+Task body.")
+         (doc (organon:parse-org org-text))
+         (emitted (organon:emit-org doc))
+         (reparsed (organon:parse-org emitted)))
+    (let ((orig (organon:find-headline-by-path doc '("Task")))
+          (re (organon:find-headline-by-path reparsed '("Task"))))
+      (is (string= (organon:planning-scheduled (organon:headline-planning orig))
+                   (organon:planning-scheduled (organon:headline-planning re)))))))

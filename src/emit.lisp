@@ -10,14 +10,15 @@
 
 (defun emit-node (node out)
   "Emit a single NODE to stream OUT."
-  (etypecase node
+  (typecase node
     (headline (emit-headline node out))
     (paragraph (emit-paragraph node out))
     (code-block (emit-code-block node out))
     (list-node (emit-list node out))
     (table (emit-table node out))
     (comment (emit-comment node out))
-    (org-keyword (emit-org-keyword node out))))
+    (org-keyword (emit-org-keyword node out))
+    (property-drawer (emit-property-drawer node out))))
 
 (defun emit-headline (node out)
   (let ((stars (make-string (headline-level node) :initial-element #\*)))
@@ -28,7 +29,22 @@
                  (format nil "[#~a]" (headline-priority node)))
             (headline-title node)
             (headline-tags node))
-    (dolist (child (headline-children node))
+    ;; Planning
+  (when (headline-planning node)
+    (let ((p (headline-planning node)))
+      (when (planning-scheduled p)
+        (format out "SCHEDULED: ~a~%" (planning-scheduled p)))
+      (when (planning-deadline p)
+        (format out "DEADLINE: ~a~%" (planning-deadline p)))
+      (when (planning-closed p)
+        (format out "CLOSED: [~a]~%" (planning-closed p)))))
+  ;; Property drawer
+  (when (headline-properties node)
+    (format out ":PROPERTIES:~%")
+    (dolist (prop (property-drawer-properties (headline-properties node)))
+      (format out ":~a: ~a~%" (car prop) (cdr prop)))
+    (format out ":END:~%"))
+  (dolist (child (headline-children node))
       (emit-node child out))
     (format out "~%")))
 
@@ -59,4 +75,10 @@
   (format out "#~a~%" (comment-text node)))
 
 (defun emit-org-keyword (node out)
-  (format out "#+~a: ~a~%" (org-org-keyword-key node) (org-org-keyword-value node)))
+  (format out "#+~a: ~a~%" (org-keyword-key node) (org-keyword-value node)))
+
+(defun emit-property-drawer (node out)
+  (format out ":PROPERTIES:~%")
+  (dolist (prop (property-drawer-properties node))
+    (format out ":~a: ~a~%" (car prop) (cdr prop)))
+  (format out ":END:~%~%"))

@@ -2,9 +2,15 @@
 
 (in-package #:organon)
 
-(defstruct document
-  "Top-level org document: a list of nodes."
-  (children '() :type list))
+(defstruct property-drawer
+  "A property drawer (:PROPERTIES: ... :END:)."
+  properties)                              ; alist of (key . value)
+
+(defstruct planning
+  "Planning metadata (SCHEDULED/DEADLINE/CLOSED) on a headline."
+  scheduled
+  deadline
+  closed)
 
 (defstruct headline
   "A headline node (lines starting with asterisks)."
@@ -13,7 +19,13 @@
   priority                                ; "A", "B", "C", or nil
   title                                   ; string, without todo/priority/tags
   tags                                    ; list of strings
-  children)                               ; list of child nodes
+  children                                ; list of child nodes
+  planning                               ; planning struct or nil
+  properties)                             ; property-drawer struct or nil
+
+(defstruct document
+  "Top-level org document: a list of nodes."
+  (children '() :type list))
 
 (defstruct paragraph
   "A block of plain text."

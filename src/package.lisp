@@ -28,8 +28,8 @@
            #:comment
            #:comment-text
            #:org-keyword
-           #:org-org-keyword-key
-           #:org-org-keyword-value
+           #:org-keyword-key
+           #:org-keyword-value
            ;; Constructors
            #:make-document
            #:make-headline
@@ -75,4 +75,14 @@
            #:inline-code-p
            #:inline-verbatim-p
            #:inline-strike-p
-           #:inline-link-p))
+           #:inline-link-p
+           ;; Property drawers and planning
+           #:property-drawer
+           #:property-drawer-properties
+           #:planning
+           #:planning-scheduled
+           #:planning-deadline
+           #:planning-closed
+           #:headline-properties
+           #:headline-planning
+           #:get-property))

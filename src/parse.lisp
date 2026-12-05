@@ -169,6 +169,9 @@ Returns (values node next-index) or (values nil next) to skip."
       ;; List
       ((list-item-p line)
        (parse-list lines i))
+      ;; Property drawer
+      ((string= line ":PROPERTIES:")
+       (parse-property-drawer lines i))
       ;; Paragraph
       (t
        (parse-paragraph lines i)))))
@@ -196,18 +199,20 @@ Returns (values node next-index) or (values nil next) to skip."
   "Parse a headline and all its children. Returns (node . next-i)."
   (multiple-value-bind (level todo priority title tags)
       (parse-headline-line (nth i lines))
-    ;; Find the extent: children are everything until a headline
-    ;; at our level or shallower.
     (let* ((children-start (1+ i))
            (next-sibling (position-sibling lines children-start level))
-           (children (parse-nodes-in-range lines children-start next-sibling level)))
-      (cons (make-headline :level level
-                           :todo todo
-                           :priority priority
-                           :title title
-                           :tags tags
-                           :children children)
-            next-sibling))))
+           (raw-children (parse-nodes-in-range lines children-start next-sibling level)))
+      (multiple-value-bind (planning drawer)
+          (extract-headline-metadata raw-children)
+        (cons (make-headline :level level
+                             :todo todo
+                             :priority priority
+                             :title title
+                             :tags tags
+                             :children (remove-headline-metadata raw-children)
+                             :planning planning
+                             :properties drawer)
+              next-sibling)))))
 
 (defun parse-nodes-in-range (lines start end parent-level)
   "Parse nodes from LINES in [START, END), stopping at headlines
@@ -236,3 +241,65 @@ shallow enough to be siblings of parent-level."
             when (and hl (<= hl level))
               return i)
       (length lines)))
+
+;;; --- Property drawers and planning metadata ---
+
+(defun extract-headline-metadata (children)
+  "Extract planning and property drawer from CHILDREN."
+  (let ((planning nil) (drawer nil))
+    (dolist (child children)
+      (cond
+        ((property-drawer-p child) (setf drawer child))
+        ((and (paragraph-p child) (planning-line-p (paragraph-text child)))
+         (let ((p (parse-planning-line (paragraph-text child))))
+           (setf planning (make-planning
+                           :scheduled (getf p :scheduled)
+                           :deadline (getf p :deadline)
+                           :closed (getf p :closed)))))))
+    (values planning drawer)))
+
+(defun remove-headline-metadata (children)
+  "Return children with planning and drawer nodes removed."
+  (remove-if (lambda (node)
+               (or (property-drawer-p node)
+                   (and (paragraph-p node)
+                        (planning-line-p (paragraph-text node)))))
+             children))
+
+(defun planning-line-p (line)
+  "T when LINE contains SCHEDULED, DEADLINE, or CLOSED."
+  (and (stringp line)
+       (or (search "SCHEDULED:" line)
+           (search "DEADLINE:" line)
+           (search "CLOSED:" line))))
+
+(defun parse-planning-line (line)
+  "Parse a SCHEDULED/DEADLINE/CLOSED line into a plist."
+  (list :scheduled (extract-org-timestamp line "SCHEDULED:")
+        :deadline (extract-org-timestamp line "DEADLINE:")
+        :closed (extract-org-timestamp line "CLOSED:")))
+
+(defun extract-org-timestamp (line prefix)
+  "Extract an org timestamp <...> after PREFIX in LINE."
+  (let ((start (search prefix line)))
+    (when start
+      (let ((ts-start (position #\< line :start (+ start (length prefix)))))
+        (when ts-start
+          (let ((ts-end (position #\> line :start ts-start)))
+            (when ts-end
+              (subseq line ts-start (1+ ts-end)))))))))
+
+(defun parse-property-drawer (lines i)
+  "Parse a :PROPERTIES: block starting at LINES[I]."
+  (let ((props '())
+        (j (1+ i)))
+    (loop while (< j (length lines))
+          for line = (nth j lines)
+          until (string= line ":END:")
+          do (let ((colon (position #\: line :start 1)))
+               (when (and colon (> colon 1))
+                 (push (cons (subseq line 1 colon)
+                             (string-trim " " (subseq line (1+ colon))))
+                       props)))
+          (incf j))
+    (cons (make-property-drawer :properties (nreverse props)) j)))

@@ -46,4 +46,33 @@
            #:find-code-blocks
            #:find-code-blocks-by-language
            #:all-tags
-           #:map-tree))
+           #:map-tree
+           ;; Inline formatting
+           #:parse-inline
+           #:emit-inline
+           #:paragraph-inline
+           #:find-links
+           #:find-links-by-url-pattern
+           #:inline-text
+           #:inline-text-content
+           #:inline-bold
+           #:inline-bold-content
+           #:inline-italic
+           #:inline-italic-content
+           #:inline-code
+           #:inline-code-content
+           #:inline-verbatim
+           #:inline-verbatim-content
+           #:inline-strike
+           #:inline-strike-content
+           #:inline-link
+           #:inline-link-url
+           #:inline-link-description
+           ;; Predicates
+           #:inline-text-p
+           #:inline-bold-p
+           #:inline-italic-p
+           #:inline-code-p
+           #:inline-verbatim-p
+           #:inline-strike-p
+           #:inline-link-p))

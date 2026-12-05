@@ -19,7 +19,8 @@
     (comment (emit-comment node out))
     (org-keyword (emit-org-keyword node out))
     (property-drawer (emit-property-drawer node out))
-    (org-block (emit-org-block node out))))
+    (org-block (emit-org-block node out))
+    (named-block (emit-named-block node out))))
 
 (defun emit-headline (node out)
   (let ((stars (make-string (headline-level node) :initial-element #\*)))
@@ -90,3 +91,15 @@
           (org-block-block-type node)
           (org-block-content node)
           (org-block-block-type node)))
+
+
+(defun emit-named-block (node out)
+  (format out "#+NAME: ~a~%" (named-block-name node))
+  (emit-node (named-block-block node) out))
+
+(defun emit-inline-source (node out)
+  (if (inline-source-header node)
+      (format out "src_~a[~a]{~a}" (inline-source-language node)
+              (inline-source-header node) (inline-source-code node))
+      (format out "src_~a{~a}" (inline-source-language node)
+              (inline-source-code node))))

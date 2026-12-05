@@ -89,4 +89,12 @@
            #:org-block
            #:org-block-block-type
            #:org-block-content
-           #:org-block-p))
+           #:org-block-p
+           #:named-block
+           #:named-block-name
+           #:named-block-block
+           #:inline-source
+           #:inline-source-language
+           #:inline-source-header
+           #:inline-source-code
+           #:inline-source-p))

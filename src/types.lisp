@@ -59,3 +59,9 @@
   "A generic block node (#+BEGIN_QUOTE, #+BEGIN_EXAMPLE, etc.)."
   block-type                              ; "QUOTE", "EXAMPLE", "VERSE", "COMMENT"
   content)
+
+(defstruct named-block
+  "A named block: a code-block or org-block preceded by #+NAME:.
+The name enables referencing from other blocks or inline."
+  name                                    ; string, the #+NAME: value
+  block)                                  ; the underlying code-block or org-block node

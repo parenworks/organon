@@ -35,6 +35,12 @@
   url
   description)
 
+(defstruct inline-source
+  "Inline source code: src_lang{code} or src_lang[header]{code}."
+  language
+  header
+  code)
+
 ;;; --- Inline parsing ---
 
 (defun parse-inline (text)
@@ -97,14 +103,16 @@ Returns (values node next-pos) or (values nil next-pos) on failure."
   (case type
     (inline-link (parse-inline-link text start))
     (otherwise
-     ;; Delimited markup: *text*, /text/, etc.
-     (let* ((delimiter (case type
-                          (inline-bold #\*)
-                          (inline-italic #\/)
-                          (inline-code #\=)
-                          (inline-verbatim #\~)
-                          (inline-strike #\+))))
-       (parse-inline-delimited text start delimiter type)))))
+     (let ((source (parse-inline-source text start)))
+       (if source
+           source
+           (let* ((delimiter (case type
+                              (inline-bold #\*)
+                              (inline-italic #\/)
+                              (inline-code #\=)
+                              (inline-verbatim #\~)
+                              (inline-strike #\+))))
+             (parse-inline-delimited text start delimiter type)))))))
 
 (defun parse-inline-delimited (text start delimiter type)
   "Parse *text* style markup delimited by DELIMITER.
@@ -198,3 +206,42 @@ Returns a list of inline-link nodes."
   (remove-if-not (lambda (link)
                   (cl-ppcre:scan pattern (inline-link-url link)))
                 (find-links document)))
+
+
+(defun parse-inline-source (text start)
+  "Parse src_lang{code} or src_lang[header]{code} starting at START.
+Returns (values node next-pos) or NIL if not inline source."
+  (when (and (< start (length text))
+             (string= text "src_" :start1 start :end1 (min (+ start 4) (length text))))
+    (let* ((lang-start (+ start 4))
+           (brace (position #\{ text :start lang-start))
+           (bracket (and (not brace) (position #\[ text :start lang-start))))
+      (cond
+       ;; src_lang{code}
+       ((and brace (> brace lang-start))
+        (let ((lang (subseq text lang-start brace))
+              (close (position #\} text :start (1+ brace))))
+          (when close
+            (values (make-inline-source :language lang :header nil
+                                        :code (subseq text (1+ brace) close))
+                    (1+ close)))))
+       ;; src_lang[header]{code}
+       ((and bracket (> bracket lang-start))
+        (let ((bracket-close (position #\] text :start (1+ bracket))))
+          (when bracket-close
+            (let* ((lang (subseq text lang-start bracket))
+                   (header (subseq text (1+ bracket) bracket-close))
+                   (brace-start (position #\{ text :start (1+ bracket-close))))
+              (when (and brace-close brace-start)
+                (let ((brace-close2 (position #\} text :start (1+ brace-start))))
+                  (when brace-close2
+                    (values (make-inline-source :language lang :header header
+                                                :code (subseq text (1+ brace-start) brace-close2))
+                            (1+ brace-close2)))))))))))))
+
+(defun emit-inline-source (node out)
+  (if (inline-source-header node)
+      (format out "src_~a[~a]{~a}" (inline-source-language node)
+              (inline-source-header node) (inline-source-code node))
+      (format out "src_~a{~a}" (inline-source-language node)
+              (inline-source-code node))))

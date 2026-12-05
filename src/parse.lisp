@@ -148,8 +148,17 @@ Returns (values node next-index) or (values nil next) to skip."
             (not (string= line "#+" :end1 (min 2 (length line)))))
        (values (make-comment :text (subseq line 1)) (1+ i)))
       ;; Begin source block
-      ((search "#+BEGIN_SRC" line)
+      ((and (search "#+BEGIN_SRC" line)
+            (not (search "#+NAME:" line)))
        (parse-code-block lines i))
+      ;; Named blocks: #+NAME: precedes a SRC or other block
+      ((search "#+NAME:" line)
+       (let ((name (string-trim " " (subseq line (1+ (position #\: line :from-end t))))))
+         (multiple-value-bind (node next)
+             (parse-one lines (1+ i))
+           (if node
+               (cons (make-named-block :name name :block node) next)
+               (cons nil (1+ i))))))
       ;; Generic blocks: QUOTE, EXAMPLE, VERSE, COMMENT
       ((and (> (length line) 8)
             (string= line "#+BEGIN_" :end1 8)

@@ -23,13 +23,24 @@ source block extraction."
                  (:file "inline"))))
   :in-order-to ((test-op (test-op "organon/test"))))
 
+(defsystem "organon/json"
+  :description "Convert organon ASTs to and from JSON"
+  :depends-on ("organon" "yason")
+  :components ((:module "src" :components ((:file "json")))))
+
+(defsystem "organon/cli"
+  :description "organon command-line tool: parse, emit, normalize"
+  :depends-on ("organon/json")
+  :components ((:module "src" :components ((:file "cli")))))
+
 (defsystem "organon/test"
-  :depends-on ("organon" "fiveam")
+  :depends-on ("organon" "organon/json" "fiveam")
   :components ((:module "test"
                 :serial t
                 :components ((:file "package")
                              (:file "test-organon")
                              (:file "test-inline")
-                             (:file "test-structure"))))
+                             (:file "test-structure")
+                             (:file "test-json"))))
   :perform (test-op (o s)
              (uiop:symbol-call :organon-tests :run-organon-tests)))

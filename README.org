@@ -65,6 +65,38 @@ thought.
 Parsing is linear in file size: a 250,000-line file parses in about half
 a second. Use ~parse-org-file~ to read a file directly.
 
+** Using organon from other languages
+
+~make build~ writes a standalone executable, ~bin/organon~, that works on
+stdin and stdout:
+
+#+BEGIN_SRC bash
+organon parse     < notes.org  > notes.json   # org  -> JSON AST
+organon emit      < notes.json > notes.org    # JSON -> org
+organon normalize < messy.org  > clean.org    # org  -> canonical org
+#+END_SRC
+
+Each JSON node is an object with a ~type~: ~document~, ~headline~,
+~paragraph~, ~src~, ~block~, ~named~, ~list~, ~table~, ~comment~,
+~keyword~, ~properties~, ~drawer~ or ~footnote~. ~emit~ accepts a
+document or a single node, and drops properties with empty values and
+empty paragraphs, so callers can fill in a form and emit it directly.
+
+From Lisp the same conversion is in the ~organon/json~ system
+(~org-to-json~, ~json-to-org~). From Node, use
+~clients/node/organon.mjs~:
+
+#+BEGIN_SRC js
+import { parseOrg, emitOrg } from "./organon.mjs";  // ORGANON_BIN=/path/to/organon
+
+const doc = await parseOrg(text);
+const org = await emitOrg({
+  type: "headline", level: 1, todo: "TODO", title: "Fix pump",
+  tags: ["cmms"], properties: { ASSET: "P-1" },
+  children: [{ type: "paragraph", text: "Leaking seal." }],
+});
+#+END_SRC
+
 ** Test
 
 #+BEGIN_SRC bash

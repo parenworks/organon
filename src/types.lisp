@@ -6,6 +6,11 @@
   "A property drawer (:PROPERTIES: ... :END:)."
   properties)                              ; alist of (key . value)
 
+(defstruct drawer
+  "A drawer other than :PROPERTIES:, e.g. :LOGBOOK: ... :END:."
+  name                                    ; string, e.g. "LOGBOOK"
+  content)                                ; raw text between the markers
+
 (defstruct planning
   "Planning metadata (SCHEDULED/DEADLINE/CLOSED) on a headline."
   scheduled
@@ -15,12 +20,12 @@
 (defstruct headline
   "A headline node (lines starting with asterisks)."
   level                                   ; integer 1+
-  todo                                    ; "TODO", "DONE", or nil
+  todo                                    ; member of *todo-keywords*, or nil
   priority                                ; "A", "B", "C", or nil
   title                                   ; string, without todo/priority/tags
   tags                                    ; list of strings
   children                                ; list of child nodes
-  planning                               ; planning struct or nil
+  planning                                ; planning struct or nil
   properties)                             ; property-drawer struct or nil
 
 (defstruct document
@@ -39,12 +44,21 @@
   header-params)                          ; alist from #+HEADER: lines
 
 (defstruct list-node
-  "A list (- or 1. items)."
+  "A plain list (-, +, 1. or 1) items), possibly nested."
   ordered-p
-  items)                                   ; list of strings
+  items)                                  ; list of list-item structs
+
+(defstruct list-item
+  "One item of a list-node."
+  bullet                                  ; "-", "+", "1.", "2)", ...
+  checkbox                                ; :on, :off, :trans, or nil
+  tag                                     ; description-list term, or nil
+  text                                    ; item text (lines joined by newline)
+  children)                               ; nested list-nodes
 
 (defstruct table
   "An org table (| cell | cell | rows)."
+  header                                  ; rows above the first |---| rule
   rows)                                   ; list of list-of-strings
 
 (defstruct comment
@@ -56,9 +70,14 @@
   key
   value)
 
+(defstruct footnote-definition
+  "A footnote definition: [fn:label] text."
+  label
+  text)
+
 (defstruct org-block
   "A generic block node (#+BEGIN_QUOTE, #+BEGIN_EXAMPLE, etc.)."
-  block-type                              ; "QUOTE", "EXAMPLE", "VERSE", "COMMENT"
+  block-type                              ; upcased type, e.g. "QUOTE"
   content
   header-params)                          ; alist from #+HEADER: lines
 

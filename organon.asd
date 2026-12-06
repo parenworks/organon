@@ -29,6 +29,7 @@ source block extraction."
                 :serial t
                 :components ((:file "package")
                              (:file "test-organon")
-                             (:file "test-inline"))))
+                             (:file "test-inline")
+                             (:file "test-structure"))))
   :perform (test-op (o s)
              (uiop:symbol-call :organon-tests :run-organon-tests)))

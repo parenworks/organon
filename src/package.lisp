@@ -99,4 +99,56 @@
            #:inline-source-code
            #:inline-source-p
            #:code-block-header-params
-           #:org-block-header-params))
+           #:org-block-header-params
+           ;; Struct predicates
+           #:document-p
+           #:headline-p
+           #:paragraph-p
+           #:code-block-p
+           #:list-node-p
+           #:table-p
+           #:comment-p
+           #:org-keyword-p
+           #:property-drawer-p
+           #:planning-p
+           #:named-block-p
+           ;; Parsing
+           #:parse-org-file
+           #:*todo-keywords*
+           ;; Nested lists and checkboxes
+           #:list-item
+           #:list-item-p
+           #:make-list-item
+           #:list-item-bullet
+           #:list-item-checkbox
+           #:list-item-tag
+           #:list-item-text
+           #:list-item-children
+           #:table-header
+           ;; Drawers
+           #:drawer
+           #:drawer-p
+           #:make-drawer
+           #:drawer-name
+           #:drawer-content
+           #:make-property-drawer
+           #:make-planning
+           #:make-org-block
+           #:make-named-block
+           #:find-drawers
+           ;; Footnotes
+           #:footnote-definition
+           #:footnote-definition-p
+           #:make-footnote-definition
+           #:footnote-definition-label
+           #:footnote-definition-text
+           #:inline-footnote-ref
+           #:inline-footnote-ref-p
+           #:inline-footnote-ref-label
+           #:inline-footnote-ref-definition
+           #:find-footnotes
+           #:find-footnote
+           #:find-footnote-references
+           ;; Generic queries
+           #:find-nodes
+           #:find-inline))

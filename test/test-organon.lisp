@@ -43,12 +43,12 @@ Some code:
 (test parse-document-structure
   (let ((doc (parse-org *sample-org*)))
     (is (= 3 (count-if #'headline-p (document-children doc))))
-    (is (find-if #'org-keyword-p (document-children doc)))))
+    (is-true (find-if #'org-keyword-p (document-children doc)))))
 
 (test parse-headline-details
   (let ((doc (parse-org *sample-org*)))
     (let ((intro (find-headline-by-path doc '("Introduction"))))
-      (is (headline-p intro))
+      (is-true (headline-p intro))
       (is (= 1 (headline-level intro)))
       (is (string= "Introduction" (headline-title intro))))
     (let ((buy (find-headline-by-path doc '("Tasks" "Buy milk"))))
@@ -63,13 +63,13 @@ Some code:
     (let ((blocks (find-code-blocks doc)))
       (is (= 1 (length blocks)))
       (is (string= "lisp" (code-block-language (first blocks))))
-      (is (search "defun hello" (code-block-content (first blocks)))))))
+      (is-true (search "defun hello" (code-block-content (first blocks)))))))
 
 (test parse-lists-and-tables
   (let ((doc (parse-org *sample-org*)))
-    (let ((lists (remove-if-not #'list-node-p (document-children doc))))
-      (is (>= (length lists) 2)))
-    (let ((tables (remove-if-not #'table-p (document-children doc))))
+    (let ((lists (find-nodes doc #'list-node-p)))
+      (is (= 2 (length lists))))
+    (let ((tables (find-nodes doc #'table-p)))
       (is (= 1 (length tables)))
       (is (equal '("foo" "1") (first (table-rows (first tables))))))))
 
@@ -100,7 +100,7 @@ Some code:
       (let ((reparsed-hl (find-headline-by-path
                           reparsed
                           (headline-path original doc))))
-        (is reparsed-hl)
+        (is-true reparsed-hl)
         (when reparsed-hl
           (is (string= (headline-title original)
                        (headline-title reparsed-hl)))
@@ -111,16 +111,15 @@ Some code:
 
 (defun headline-path (headline document)
   "Return the title path to HEADLINE in DOCUMENT."
-  (let ((paths '()))
-    (map-tree (lambda (node)
-                (when (eq node headline)
-                  (return-from headline-path (reverse paths)))
-                (when (headline-p node)
-                  ;; Rebuild by searching from root each time
-                  ))
-              document)
-    ;; Fallback: use the title
-    (list (headline-title headline))))
+  (labels ((search-in (nodes path)
+             (dolist (node nodes)
+               (when (headline-p node)
+                 (let ((here (cons (headline-title node) path)))
+                   (when (eq node headline)
+                     (return-from headline-path (reverse here)))
+                   (search-in (headline-children node) here))))))
+    (search-in (document-children document) '())
+    nil))
 
 ;;; --- Property drawers and planning ---
 
@@ -133,8 +132,8 @@ Some code:
 :END:
 Some content.")))
     (let ((hl (organon:find-headline-by-path doc '("Headline"))))
-      (is hl)
-      (is (organon:headline-properties hl))
+      (is-true hl)
+      (is-true (organon:headline-properties hl))
       (is (equal '(("CUSTOM_ID" . "my-section") ("CREATED" . "[2026-12-05]"))
                  (organon:property-drawer-properties
                   (organon:headline-properties hl)))))))
@@ -146,8 +145,8 @@ SCHEDULED: <2026-12-10 Tue>
 DEADLINE: <2026-12-15 Tue>
 Some content.")))
     (let ((hl (organon:find-headline-by-path doc '("Task"))))
-      (is hl)
-      (is (organon:headline-planning hl))
+      (is-true hl)
+      (is-true (organon:headline-planning hl))
       (is (string= "<2026-12-10 Tue>"
                    (organon:planning-scheduled (organon:headline-planning hl))))
       (is (string= "<2026-12-15 Tue>"
@@ -190,7 +189,7 @@ It can span lines.
     (let ((blocks (remove-if-not #'organon:org-block-p (organon:document-children doc))))
       (is (= 1 (length blocks)))
       (is (string= "QUOTE" (organon:org-block-block-type (first blocks))))
-      (is (search "quoted text" (organon:org-block-content (first blocks)))))))
+      (is-true (search "quoted text" (organon:org-block-content (first blocks)))))))
 
 (test parse-example-block
   (let ((doc (organon:parse-org
@@ -211,7 +210,7 @@ Violets are blue
     (let ((blocks (remove-if-not #'organon:org-block-p (organon:document-children doc))))
       (is (= 1 (length blocks)))
       (is (string= "VERSE" (organon:org-block-block-type (first blocks))))
-      (is (search "Roses" (organon:org-block-content (first blocks)))))))
+      (is-true (search "Roses" (organon:org-block-content (first blocks)))))))
 
 (test parse-comment-block
   (let ((doc (organon:parse-org

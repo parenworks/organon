@@ -46,13 +46,24 @@ thought.
 
 ** Supported node types
 
-- Headlines (level, TODO, priority, tags, children)
+- Headlines (level, TODO, priority, tags, planning, properties, children);
+  TODO words come from ~organon:*todo-keywords*~
 - Paragraphs
-- Source code blocks (~#+BEGIN_SRC~ / ~#+END_SRC~)
-- Ordered and unordered lists
-- Tables (with separator handling)
-- Comments
-- Keywords (~#+TITLE:~ etc.)
+- Source blocks (~#+BEGIN_SRC~) and any other block (~QUOTE~, ~EXAMPLE~,
+  ~VERSE~, ~EXPORT~, ...), upper or lower case, with ~#+NAME:~ and ~#+HEADER:~
+- Plain lists: ordered and unordered, nested or indented, checkboxes
+  (~list-item-checkbox~ is ~:on~, ~:off~ or ~:trans~) and description
+  lists (~- term :: text~)
+- Tables, with header rows above the first rule
+- Drawers: ~:PROPERTIES:~ (~get-property~) and any other drawer such as
+  ~:LOGBOOK:~ (~find-drawers~)
+- Footnote definitions (~[fn:label] text~) and inline references
+  (~[fn:label]~, ~[fn:label:def]~, ~[fn::def]~)
+- Comments and keywords (~#+TITLE:~ etc.)
+- Inline markup, links and ~src_lang{code}~ via ~parse-inline~
+
+Parsing is linear in file size: a 250,000-line file parses in about half
+a second. Use ~parse-org-file~ to read a file directly.
 
 ** Test
 

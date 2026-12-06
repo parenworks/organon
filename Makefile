@@ -1,20 +1,21 @@
 # organon Makefile
 
 SBCL := sbcl
-LOAD = --eval '(progn (load (format nil "~a/quicklisp/setup.lisp" (sb-ext:posix-getenv "HOME"))) (push #p"$(CURDIR)/" asdf:*central-registry*))'
+QL := --eval '(load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname)))' \
+      --eval '(push (uiop:getcwd) asdf:*central-registry*)'
 
 .PHONY: test lint clean
 
 test:
-	$(SBCL) --non-interactive $(LOAD) \
+	$(SBCL) --non-interactive $(QL) \
 	  --eval '(ql:quickload :organon/test :silent t)' \
-	  --eval '(uiop:symbol-call :organon-tests :run-organon-tests)'
+	  --eval '(uiop:quit (if (uiop:symbol-call :organon-tests :run-organon-tests) 0 1))'
 
+# Fails on any compiler warning or style-warning in organon itself.
 lint:
-	$(SBCL) --non-interactive $(LOAD) \
-	  --eval '(ql:quickload :organon)' \
-	  --eval '(setq byte-compile-error-on-warn t)' \
-	  --eval '(dolist (f (directory "src/*.lisp")) (byte-compile-file f))'
+	$(SBCL) --non-interactive $(QL) \
+	  --eval '(ql:quickload (list :split-sequence :alexandria :cl-ppcre) :silent t)' \
+	  --eval '(handler-bind ((warning (lambda (c) (format *error-output* "~&~a~%" c) (uiop:quit 1)))) (asdf:load-system :organon :force (list :organon)))'
 
 clean:
 	find ~/.cache/common-lisp -type d -name "organon*" -exec rm -rf {} + 2>/dev/null; true

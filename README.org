@@ -98,8 +98,13 @@ and tags; list bullets and checkboxes; ~#+KEY:~ keywords and header
 arguments; timestamps; and each emphasis, link, footnote reference and
 inline source span. Parsing stays linear in file size: 50,000 headlines,
 each with a timestamp, a paragraph of markup and a nested list (300,000
-lines), parse in about a second. Use ~parse-org-file~ to read a file
-directly.
+lines), parse in about 0.65 seconds with parsector's current =main=, or
+0.25 seconds with its faster direct-style core (branch
+[[https://github.com/glenneth1/parsector/tree/perf/direct-style-core][perf/direct-style-core]],
+proposed to Fade). That core's ~parse~ reads strings directly, and organon
+then passes it strings instead of string streams; it checks for this when
+it loads, so it works with either parsector. Use ~parse-org-file~ to read a
+file directly.
 
 ** Using organon from other languages
 

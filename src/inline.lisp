@@ -138,11 +138,7 @@ src_ only open at the start of TEXT or after whitespace or -('\"{ ."
 
 (defun inline-construct-at (text start)
   "Parse one inline construct at TEXT[START]: (values node end), or NIL."
-  (with-input-from-string (stream text :start start)
-    (let ((node (handler-case (p:parse *inline-construct-grammar* stream)
-                  (p:parser-error () nil))))
-      (when node
-        (values node (+ start (file-position stream)))))))
+  (run-grammar *inline-construct-grammar* text :start start))
 
 (defun parse-inline (text)
   "Parse TEXT into a list of inline nodes.

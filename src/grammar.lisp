@@ -7,12 +7,21 @@
 (defvar *todo-keywords* '("TODO" "DONE" "WAITING" "CANCELLED")
   "Words recognised as headline TODO states.")
 
-(defun run-grammar (parser string)
-  "Run the parsector PARSER over STRING. Returns its value and the index
-where it stopped, or NIL when the text does not match."
-  (with-input-from-string (stream string)
-    (handler-case (values (p:parse parser stream) (file-position stream))
-      (p:parser-error () nil))))
+(defparameter *parse-reads-strings*
+  (handler-case (progn (p:parse (p:ok t) "") t)
+    (error () nil))
+  "True when parsector's PARSE accepts a string, which it reads directly
+and faster than a string stream. Older parsectors only take streams.")
+
+(defun run-grammar (parser string &key (start 0))
+  "Run the parsector PARSER over STRING from START. Returns its value and
+the index where it stopped, or NIL when the text does not match."
+  (handler-case
+      (if *parse-reads-strings*
+          (p:parse parser string :start start)
+          (with-input-from-string (stream string :start start)
+            (values (p:parse parser stream) (+ start (file-position stream)))))
+    (p:parser-error () nil)))
 
 ;;; Parsers built inside a LET! body are rebuilt every time the body
 ;;; runs, so every sub-parser below is built once, at load time, and

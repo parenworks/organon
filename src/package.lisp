@@ -2,6 +2,7 @@
 
 (defpackage #:organon
   (:use #:cl)
+  (:local-nicknames (#:p #:parsector))
   (:export #:parse-org
            #:emit-org
            ;; Node types
@@ -149,6 +150,26 @@
            #:find-footnotes
            #:find-footnote
            #:find-footnote-references
+           ;; Timestamps
+           #:org-timestamp
+           #:org-timestamp-p
+           #:make-org-timestamp
+           #:parse-timestamp
+           #:emit-timestamp
+           #:timestamp-universal-time
+           #:timestamp-active-p
+           #:timestamp-year
+           #:timestamp-month
+           #:timestamp-day
+           #:timestamp-day-name
+           #:timestamp-hour
+           #:timestamp-minute
+           #:timestamp-end-hour
+           #:timestamp-end-minute
+           #:timestamp-repeater
+           #:timestamp-warning
+           #:timestamp-range-end
+           #:planning-timestamp
            ;; Generic queries
            #:find-nodes
            #:find-inline))

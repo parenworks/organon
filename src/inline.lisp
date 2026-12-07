@@ -48,183 +48,123 @@
 
 ;;; --- Inline parsing ---
 
-(defun merge-text-nodes (nodes)
-  "Join adjacent inline-text NODES and drop empty ones."
-  (let ((result '()))
-    (dolist (node nodes (nreverse result))
-      (cond ((and (inline-text-p node) (zerop (length (inline-text-content node)))))
-            ((and (inline-text-p node) (inline-text-p (first result)))
-             (setf (first result)
-                   (make-inline-text
-                    :content (concatenate 'string
-                                          (inline-text-content (first result))
-                                          (inline-text-content node)))))
-            (t (push node result))))))
+;;; The inline grammar (parsector). Emphasis may only open at the start
+;;; of the text or after whitespace or one of -('"{ ; WORD-CHUNK swallows
+;;; the rest of a word so markers inside words stay plain text. Links and
+;;; footnote references may appear anywhere.
+
+(defparameter +markup-pre-chars+ '(#\Space #\Tab #\Newline #\Return #\- #\( #\' #\" #\{))
+(defparameter +markup-post-chars+
+  '(#\Space #\Tab #\Newline #\Return #\- #\. #\, #\; #\: #\! #\? #\' #\) #\" #\} #\[))
+
+(defparameter *markup-post* (p:lookahead (p:or! (p:eof) (p:char-in +markup-post-chars+ "end of markup"))))
+(defparameter *not-whitespace* (p:none-of '(#\Space #\Tab #\Newline #\Return) "non-whitespace"))
+(defparameter *close-bracket* (p:char-of #\] "']'"))
+(defparameter *until-close-bracket* (p:collect-into-string (p:none-of '(#\]) "not ']'")))
+
+(defun inline-emphasis (marker make)
+  (let* ((open (p:progn! (p:char-of marker) *not-whitespace*))
+         (more (p:many-till *any-char* (p:progn! (p:char-of marker) *markup-post*))))
+    (p:try!
+     (p:let! ((first open)
+              (more more))
+       (let ((content (coerce (cons first more) 'string)))
+         (if (whitespacep (char content (1- (length content))))
+             (p:fail "emphasis")
+             (p:ok (funcall make :content content))))))))
+
+(defparameter *inline-link-grammar*
+  (let ((description (p:or! (p:progn! *close-bracket* (p:ok nil))
+                            (p:let! ((chars (p:progn! (p:char-of #\[ "'['")
+                                                      (p:many-till *any-char* (p:string-of "]]")))))
+                              (p:ok (coerce chars 'string))))))
+    (p:try!
+     (p:let! ((url (p:progn! (p:string-of "[[") *until-close-bracket*))
+              (description (p:progn! *close-bracket* description)))
+       (p:ok (make-inline-link :url url :description (or description url)))))))
+
+(defparameter *inline-footnote-grammar*
+  (let ((label (p:collect-into-string (p:none-of '(#\: #\]) "footnote label")))
+        (definition (p:or! (p:progn! *close-bracket* (p:ok nil))
+                           (p:prog1! (p:progn! (p:char-of #\: "':'") *until-close-bracket*)
+                                     *close-bracket*))))
+    (p:try!
+     (p:let! ((label (p:progn! (p:string-of "[fn:") label))
+              (definition definition))
+       (if (and (zerop (length label)) (null definition))
+           (p:fail "footnote label")
+           (p:ok (make-inline-footnote-ref :label (and (plusp (length label)) label)
+                                           :definition definition)))))))
+
+(defparameter *inline-source-grammar*
+  (let ((language (p:progn! (p:string-of "src_")
+                            (text1 (p:none-of '(#\[ #\{ #\Space #\Tab #\Newline) "language"))))
+        (header (p:optional (p:between (p:char-of #\[ "'['") *until-close-bracket* *close-bracket*)))
+        (code (p:between (p:char-of #\{ "'{'")
+                         (p:collect-into-string (p:none-of '(#\}) "not '}'"))
+                         (p:char-of #\} "'}'"))))
+    (p:try!
+     (p:let! ((language language)
+              (header header)
+              (code code))
+       (p:ok (make-inline-source :language language :header header :code code))))))
+
+(defparameter *inline-construct-grammar*
+  (let ((bracket (p:or! *inline-link-grammar* *inline-footnote-grammar*))
+        (emphasis (loop for (marker . make) in (list (cons #\* #'make-inline-bold)
+                                                     (cons #\/ #'make-inline-italic)
+                                                     (cons #\= #'make-inline-code)
+                                                     (cons #\~ #'make-inline-verbatim)
+                                                     (cons #\+ #'make-inline-strike))
+                        collect (cons marker (inline-emphasis marker make)))))
+    (p:let! ((c (p:lookahead *any-char*)))
+      (cond ((char= c #\[) bracket)
+            ((char= c #\s) *inline-source-grammar*)
+            ((cdr (assoc c emphasis)))
+            (t (p:fail "inline markup"))))))
+
+(defun inline-candidate-p (text i)
+  "True when an inline construct could start at TEXT[I]. Emphasis and
+src_ only open at the start of TEXT or after whitespace or -('\"{ ."
+  (let ((c (char text i))
+        (n (length text)))
+    (flet ((boundary-p ()
+             (or (zerop i) (member (char text (1- i)) +markup-pre-chars+))))
+      (case c
+        (#\[ (and (< (1+ i) n) (find (char text (1+ i)) "[f")))
+        (#\s (and (boundary-p) (< (+ i 4) n) (string= "src_" text :start2 i :end2 (+ i 4))))
+        ((#\* #\/ #\= #\~ #\+)
+         (and (boundary-p) (< (1+ i) n) (not (whitespacep (char text (1+ i))))))))))
+
+(defun inline-construct-at (text start)
+  "Parse one inline construct at TEXT[START]: (values node end), or NIL."
+  (with-input-from-string (stream text :start start)
+    (let ((node (handler-case (p:parse *inline-construct-grammar* stream)
+                  (p:parser-error () nil))))
+      (when node
+        (values node (+ start (file-position stream)))))))
 
 (defun parse-inline (text)
   "Parse TEXT into a list of inline nodes.
 Handles *bold*, /italic/, =code=, ~verbatim~, +strike+, [[url][desc]]
-links, [fn:label] footnote references and src_lang{code}."
+links, [fn:label] footnote references and src_lang{code}. Plain text is
+skipped by a scan; each construct is read by its parsector grammar."
   (let ((nodes '())
-        (pos 0)
-        (len (length text)))
-    (loop while (< pos len)
-          do (let ((next (find-inline-start text pos)))
-               (if (null next)
-                   (progn
-                     (push (make-inline-text :content (subseq text pos)) nodes)
-                     (setf pos len))
-                   (destructuring-bind (markup-type markup-start) next
-                     (when (> markup-start pos)
-                       (push (make-inline-text
-                              :content (subseq text pos markup-start))
-                             nodes))
-                     (multiple-value-bind (node after-pos)
-                         (parse-inline-at text markup-start markup-type)
-                       (if node
-                           (progn (push node nodes)
-                                  (setf pos after-pos))
-                           (progn
-                             (push (make-inline-text
-                                    :content (subseq text markup-start
-                                                     (1+ markup-start)))
-                                   nodes)
-                             (setf pos (1+ markup-start)))))))))
-    (merge-text-nodes (nreverse nodes))))
-
-(defun inline-markup-char-p (c)
-  (find c "*/=~+[s"))
-
-(defun find-inline-start (text from)
-  "Find the next possible inline markup in TEXT from position FROM.
-Returns (type position) or NIL."
-  (let ((pos (position-if #'inline-markup-char-p text :start from)))
-    (loop while pos
-          do (let ((c (char text pos)))
-               (cond ((char/= c #\s)
-                      (return (list (ecase c
-                                      (#\* 'inline-bold)
-                                      (#\/ 'inline-italic)
-                                      (#\= 'inline-code)
-                                      (#\~ 'inline-verbatim)
-                                      (#\+ 'inline-strike)
-                                      (#\[ 'inline-link))
-                                    pos)))
-                     ((and (<= (+ pos 4) (length text))
-                           (string= "src_" text :start2 pos :end2 (+ pos 4))
-                           (or (zerop pos)
-                               (not (alphanumericp (char text (1- pos))))))
-                      (return (list 'inline-source pos)))
-                     (t (setf pos (position-if #'inline-markup-char-p text
-                                               :start (1+ pos)))))))))
-
-(defun parse-inline-at (text start type)
-  "Parse inline markup of TYPE starting at position START in TEXT.
-Returns (values node next-pos), or NIL when it is not markup."
-  (case type
-    (inline-link (if (and (<= (+ start 4) (length text))
-                          (string= "[fn:" text :start2 start :end2 (+ start 4)))
-                     (parse-inline-footnote text start)
-                     (parse-inline-link text start)))
-    (inline-source (parse-inline-source text start))
-    (otherwise
-     (parse-inline-delimited text start
-                             (ecase type
-                               (inline-bold #\*)
-                               (inline-italic #\/)
-                               (inline-code #\=)
-                               (inline-verbatim #\~)
-                               (inline-strike #\+))
-                             type))))
-
-(defun markup-pre-ok-p (text start)
-  (or (zerop start)
-      (let ((c (char text (1- start))))
-        (or (whitespacep c) (find c "-('\"{")))))
-
-(defun markup-post-ok-p (text pos)
-  (or (>= (1+ pos) (length text))
-      (let ((c (char text (1+ pos))))
-        (or (whitespacep c) (find c "-.,;:!?')\"}[")))))
-
-(defun parse-inline-delimited (text start delimiter type)
-  "Parse *text* style markup delimited by DELIMITER, following org's
-rules: no whitespace just inside the markers, and the markers must sit
-at word boundaries."
-  (when (and (markup-pre-ok-p text start)
-             (< (1+ start) (length text))
-             (not (whitespacep (char text (1+ start)))))
-    (let ((close (loop for p from (+ start 2) below (length text)
-                       when (and (char= (char text p) delimiter)
-                                 (not (whitespacep (char text (1- p))))
-                                 (markup-post-ok-p text p))
-                         return p)))
-      (when close
-        (let ((content (subseq text (1+ start) close)))
-          (values (ecase type
-                    (inline-bold (make-inline-bold :content content))
-                    (inline-italic (make-inline-italic :content content))
-                    (inline-code (make-inline-code :content content))
-                    (inline-verbatim (make-inline-verbatim :content content))
-                    (inline-strike (make-inline-strike :content content)))
-                  (1+ close)))))))
-
-(defun parse-inline-link (text start)
-  "Parse a [[url][desc]] or [[url]] link starting at START."
-  (when (and (< (1+ start) (length text))
-             (char= (char text (1+ start)) #\[))
-    (let ((close-url (position #\] text :start (+ start 2))))
-      (when close-url
-        (let ((url (subseq text (+ start 2) close-url))
-              (after (1+ close-url)))
-          (cond
-            ((and (< after (length text)) (char= (char text after) #\]))
-             (values (make-inline-link :url url :description url)
-                     (1+ after)))
-            ((and (< after (length text)) (char= (char text after) #\[))
-             (let ((close-desc (search "]]" text :start2 (1+ after))))
-               (when close-desc
-                 (values (make-inline-link
-                          :url url
-                          :description (subseq text (1+ after) close-desc))
-                         (+ close-desc 2)))))))))))
-
-(defun parse-inline-footnote (text start)
-  "Parse [fn:label], [fn:label:definition] or [fn::definition]."
-  (let ((close (position #\] text :start (+ start 4))))
-    (when close
-      (let* ((body (subseq text (+ start 4) close))
-             (colon (position #\: body))
-             (label (if colon (subseq body 0 colon) body)))
-        (when (or colon (plusp (length label)))
-          (values (make-inline-footnote-ref
-                   :label (and (plusp (length label)) label)
-                   :definition (and colon (subseq body (1+ colon))))
-                  (1+ close)))))))
-
-(defun parse-inline-source (text start)
-  "Parse src_lang{code} or src_lang[header]{code} starting at START."
-  (let* ((len (length text))
-         (lang-start (+ start 4))
-         (lang-end (position-if (lambda (c) (or (find c "[{") (whitespacep c)))
-                                text :start lang-start)))
-    (when (and lang-end (> lang-end lang-start)
-               (not (whitespacep (char text lang-end))))
-      (let ((header nil)
-            (brace lang-end))
-        (when (char= (char text lang-end) #\[)
-          (let ((close (position #\] text :start lang-end)))
-            (unless close
-              (return-from parse-inline-source nil))
-            (setf header (subseq text (1+ lang-end) close)
-                  brace (1+ close))))
-        (when (and (< brace len) (char= (char text brace) #\{))
-          (let ((close (position #\} text :start brace)))
-            (when close
-              (values (make-inline-source :language (subseq text lang-start lang-end)
-                                          :header header
-                                          :code (subseq text (1+ brace) close))
-                      (1+ close)))))))))
+        (plain 0)
+        (i 0)
+        (n (length text)))
+    (flet ((flush (end)
+             (when (< plain end)
+               (push (make-inline-text :content (subseq text plain end)) nodes))))
+      (loop while (< i n)
+            do (multiple-value-bind (node end)
+                   (and (inline-candidate-p text i) (inline-construct-at text i))
+                 (cond (node (flush i)
+                             (push node nodes)
+                             (setf i end plain end))
+                       (t (incf i)))))
+      (flush n))
+    (nreverse nodes)))
 
 (defun emit-inline-source (node out)
   (format out "src_~a~@[[~a]~]{~a}"

@@ -17,6 +17,17 @@
   deadline
   closed)
 
+(defstruct (org-timestamp (:conc-name timestamp-))
+  "A parsed org timestamp; see PARSE-TIMESTAMP."
+  active-p                                ; T for <...>, NIL for [...]
+  year month day
+  day-name                                ; "Thu", or nil
+  hour minute                             ; start time, or nil
+  end-hour end-minute                     ; 09:00-10:00 style end, or nil
+  repeater                                ; "+1w", ".+1d", "++1m", or nil
+  warning                                 ; "-2d", "--1w", or nil
+  range-end)                              ; ORG-TIMESTAMP for <a>--<b>, or nil
+
 (defstruct headline
   "A headline node (lines starting with asterisks)."
   level                                   ; integer 1+

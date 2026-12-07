@@ -4,8 +4,6 @@
 
 (in-package #:organon)
 
-(defvar *todo-keywords* '("TODO" "DONE" "WAITING" "CANCELLED")
-  "Words recognised as headline TODO states.")
 
 ;;; --- Line helpers ---
 
@@ -39,37 +37,6 @@
     (and pos (plusp pos)
          (char= (char line pos) #\Space)
          pos)))
-
-(defun parse-headline-line (line)
-  "Parse a headline LINE, returning (values level todo priority title tags)."
-  (let* ((level (line-headline-level line))
-         (rest (trim (subseq line level)))
-         (todo nil) (priority nil) (tags nil))
-    (let ((space (position #\Space rest)))
-      (when (and space (member (subseq rest 0 space) *todo-keywords*
-                               :test #'string=))
-        (setf todo (subseq rest 0 space))
-        (setf rest (trim (subseq rest (1+ space))))))
-    (when (and (> (length rest) 3)
-               (string= rest "[#" :end1 2)
-               (alpha-char-p (char rest 2))
-               (char= (char rest 3) #\]))
-      (setf priority (string (char rest 2)))
-      (setf rest (trim (subseq rest 4))))
-    (let ((tag-end (1- (length rest))))
-      (when (and (> tag-end 0) (char= (char rest tag-end) #\:))
-        (let ((tag-start (position #\Space rest :from-end t)))
-          (when (and tag-start
-                     (char= (char rest (1+ tag-start)) #\:)
-                     (< (1+ tag-start) tag-end)
-                     (every (lambda (c) (or (alphanumericp c)
-                                            (member c '(#\_ #\- #\@ #\# #\% #\:))))
-                            (subseq rest (1+ tag-start))))
-            (setf tags (remove "" (split-sequence:split-sequence
-                                   #\: (subseq rest (1+ tag-start)))
-                               :test #'string=))
-            (setf rest (trim (subseq rest 0 tag-start)))))))
-    (values level todo priority rest tags)))
 
 (defun planning-line-p (line)
   "T when LINE starts with SCHEDULED:, DEADLINE:, or CLOSED:."
@@ -157,31 +124,6 @@ SRC blocks become code-block nodes; all others become org-block nodes."
                                      :content text))
                   (make-org-block :block-type type :content text))
               next))))
-
-(defun keyword-line (line)
-  "Return (values key value) when LINE is #+KEY: VALUE."
-  (when (prefix-p "#+" line)
-    (let* ((start (+ (indentation line) 2))
-           (colon (position #\: line :start start)))
-      (when (and colon (> colon start)
-                 (not (find-if #'whitespacep line :start start :end colon)))
-        (values (subseq line start colon)
-                (trim (subseq line (1+ colon))))))))
-
-(defun parse-header-args (string)
-  "Parse \":key value :key2 value2\" into ((\"key\" . \"value\") ...)."
-  (let ((pairs '()))
-    (dolist (token (remove "" (split-sequence:split-sequence #\Space string)
-                           :test #'string=))
-      (if (and (> (length token) 1) (char= (char token 0) #\:))
-          (push (cons (subseq token 1) "") pairs)
-          (if pairs
-              (setf (cdr (first pairs))
-                    (if (string= (cdr (first pairs)) "")
-                        token
-                        (concatenate 'string (cdr (first pairs)) " " token)))
-              (push (cons token "") pairs))))
-    (nreverse pairs)))
 
 (defun parse-affiliated (lines i)
   "Parse #+NAME: / #+HEADER: lines. When they precede a block, attach
@@ -273,37 +215,21 @@ them to it; otherwise LINES[I] is an ordinary keyword."
 
 ;;; --- Lists ---
 
-(defun list-item-match (line)
-  "When LINE is a list item, return (values indent bullet checkbox text)."
-  (let ((ind (indentation line))
-        (len (length line))
-        (bullet-end nil))
-    (when (< ind len)
-      (let ((c (char line ind)))
-        (cond ((member c '(#\- #\+)) (setf bullet-end (1+ ind)))
-              ((and (char= c #\*) (> ind 0)) (setf bullet-end (1+ ind)))
-              ((digit-char-p c)
-               (let ((p (position-if-not #'digit-char-p line :start ind)))
-                 (when (and p (member (char line p) '(#\. #\))))
-                   (setf bullet-end (1+ p))))))))
-    (when (and bullet-end
-               (or (= bullet-end len) (whitespacep (char line bullet-end))))
-      (let ((rest (if (< bullet-end len) (subseq line (1+ bullet-end)) ""))
-            (checkbox nil))
-        (when (and (>= (length rest) 3)
-                   (char= (char rest 0) #\[)
-                   (char= (char rest 2) #\])
-                   (member (char rest 1) '(#\Space #\X #\x #\-))
-                   (or (= (length rest) 3) (char= (char rest 3) #\Space)))
-          (setf checkbox (case (char rest 1)
-                           (#\Space :off)
-                           (#\- :trans)
-                           (t :on))
-                rest (if (> (length rest) 3) (subseq rest 4) "")))
-        (values ind (subseq line ind bullet-end) checkbox (trim rest))))))
-
 (defun list-item-indent (line)
-  (values (list-item-match line)))
+  "The indentation of LINE when it starts a list item, else NIL. A cheap
+check for the block loop; LIST-ITEM-MATCH reads the item itself."
+  (let* ((start (indentation line))
+         (n (length line))
+         (end (cond ((>= start n) nil)
+                    ((or (find (char line start) "-+")
+                         (and (char= (char line start) #\*) (> start 0)))
+                     (1+ start))
+                    ((digit-char-p (char line start))
+                     (let ((k (position-if-not #'digit-char-p line :start start)))
+                       (and k (find (char line k) ".)") (1+ k)))))))
+    (and end
+         (or (= end n) (member (char line end) '(#\Space #\Tab)))
+         start)))
 
 (defun parse-list (lines i)
   "Parse the (possibly nested) list starting at LINES[I]."

@@ -19,6 +19,20 @@ thought.
 - Extracting source blocks from org documents
 - Querying headlines by tag, path, or TODO state
 
+** Installing
+
+organon needs [[https://github.com/fade/parsector][parsector]], which is not in
+Quicklisp yet. Clone it next to organon; the Makefile looks for it in
+=../parsector=, or add its directory to your ASDF source registry:
+
+#+BEGIN_SRC bash
+git clone https://github.com/fade/parsector.git
+git clone https://github.com/parenworks/organon.git
+#+END_SRC
+
+The other dependencies (split-sequence, alexandria, cl-ppcre) come from
+Quicklisp.
+
 ** Example
 
 #+BEGIN_SRC lisp
@@ -61,9 +75,31 @@ thought.
   (~[fn:label]~, ~[fn:label:def]~, ~[fn::def]~)
 - Comments and keywords (~#+TITLE:~ etc.)
 - Inline markup, links and ~src_lang{code}~ via ~parse-inline~
+- Timestamps via ~parse-timestamp~: active ~<...>~ and inactive ~[...]~,
+  times and time spans (~09:00-10:30~), ranges (~<a>--<b>~), repeaters
+  (~+1w~, ~++1m~, ~.+1d/3d~) and warnings (~-2d~). ~planning-timestamp~
+  reads a headline's ~SCHEDULED~, ~DEADLINE~ or ~CLOSED~, and
+  ~emit-timestamp~ writes one back.
 
-Parsing is linear in file size: a 250,000-line file parses in about half
-a second. Use ~parse-org-file~ to read a file directly.
+#+BEGIN_SRC lisp
+  (let ((ts (organon:parse-timestamp "<2026-12-10 Thu 09:00 +1w -2d>")))
+    (list (organon:timestamp-hour ts)       ; 9
+          (organon:timestamp-repeater ts)   ; "+1w"
+          (organon:timestamp-warning ts)))  ; "-2d"
+#+END_SRC
+
+** How it parses
+
+The document is split into lines and a hand-written loop walks them once,
+deciding which element each line starts. The structure inside a line is
+read by [[https://github.com/fade/parsector][parsector]] grammars in
+=src/grammar.lisp= and =src/inline.lisp=: headline stars, TODO, priority
+and tags; list bullets and checkboxes; ~#+KEY:~ keywords and header
+arguments; timestamps; and each emphasis, link, footnote reference and
+inline source span. Parsing stays linear in file size: 50,000 headlines,
+each with a timestamp, a paragraph of markup and a nested list (300,000
+lines), parse in about a second. Use ~parse-org-file~ to read a file
+directly.
 
 ** Using organon from other languages
 

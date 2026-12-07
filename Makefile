@@ -2,7 +2,8 @@
 
 SBCL := sbcl
 QL := --eval '(load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname)))' \
-      --eval '(push (uiop:getcwd) asdf:*central-registry*)'
+      --eval '(push (uiop:getcwd) asdf:*central-registry*)' \
+      --eval '(push (merge-pathnames "../parsector/" (uiop:getcwd)) asdf:*central-registry*)'
 
 .PHONY: test lint build clean
 
@@ -14,7 +15,7 @@ test:
 # Fails on any compiler warning or style-warning in organon itself.
 lint:
 	$(SBCL) --non-interactive $(QL) \
-	  --eval '(ql:quickload (list :split-sequence :alexandria :cl-ppcre) :silent t)' \
+	  --eval '(ql:quickload (list :split-sequence :alexandria :cl-ppcre :parsector) :silent t)' \
 	  --eval '(handler-bind ((warning (lambda (c) (format *error-output* "~&~a~%" c) (uiop:quit 1)))) (asdf:load-system :organon :force (list :organon)))'
 
 # Standalone executable for non-Lisp callers (see clients/node).

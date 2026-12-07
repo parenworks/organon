@@ -10,13 +10,14 @@
 manipulates the tree, and emits valid org back out. Use cases include
 server-side org processing, log conversion, README generation, and
 source block extraction."
-  :depends-on ("split-sequence" "alexandria" "cl-ppcre")
+  :depends-on ("split-sequence" "alexandria" "cl-ppcre" "parsector")
   :serial t
   :components
   ((:module "src"
     :serial t
     :components ((:file "package")
                  (:file "types")
+                 (:file "grammar")
                  (:file "parse")
                  (:file "emit")
                  (:file "query")
@@ -41,6 +42,7 @@ source block extraction."
                              (:file "test-organon")
                              (:file "test-inline")
                              (:file "test-structure")
-                             (:file "test-json"))))
+                             (:file "test-json")
+                             (:file "test-grammar"))))
   :perform (test-op (o s)
              (uiop:symbol-call :organon-tests :run-organon-tests)))

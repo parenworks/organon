@@ -99,7 +99,14 @@
         (dolist (line (rest lines))
           (format out "~v@{ ~}~a~%" child-indent nil line))
         (dolist (child (list-item-children item))
-          (emit-list-items child out child-indent))))))
+          (if (list-node-p child)
+              (emit-list-items child out child-indent)
+              (with-input-from-string (stream (with-output-to-string (s) (emit-node child s)))
+                (loop for line = (read-line stream nil)
+                      while line
+                      do (unless (zerop (length line))
+                           (write-string (make-string child-indent :initial-element #\Space) out))
+                         (write-line line out)))))))))
 
 (defun emit-list (node out)
   (emit-list-items node out 0)

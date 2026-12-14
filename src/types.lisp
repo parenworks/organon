@@ -65,7 +65,7 @@
   checkbox                                ; :on, :off, :trans, or nil
   tag                                     ; description-list term, or nil
   text                                    ; item text (lines joined by newline)
-  children)                               ; nested list-nodes
+  children)                               ; ordered blocks, sublists and following prose
 
 (defstruct table
   "An org table (| cell | cell | rows)."

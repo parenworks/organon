@@ -99,7 +99,7 @@
       (when (> end start)
         (string-upcase (subseq line start end))))))
 
-(defun parse-block (lines i)
+(defun parse-block (lines i &optional (strip-indent 0))
   "Parse the #+BEGIN_<type> block at LINES[I].
 SRC blocks become code-block nodes; all others become org-block nodes."
   (let* ((line (aref lines i))
@@ -111,8 +111,15 @@ SRC blocks become code-block nodes; all others become org-block nodes."
          (content '()))
     (loop while (and (< j n)
                      (not (string-equal (trim (aref lines j)) end-marker)))
-          do (push (aref lines j) content)
+          for body-line = (aref lines j)
+          do (push (if (zerop strip-indent)
+                       body-line
+                       (subseq body-line (min strip-indent (indentation body-line))))
+                   content)
              (incf j))
+    ;; An unclosed opener in a list must not swallow the rest of the document.
+    (when (and (plusp strip-indent) (= j n))
+      (return-from parse-block (values nil (1+ i))))
     (let ((text (join-lines (nreverse content)))
           (next (min n (1+ j))))
       (values (if (string= type "SRC")
@@ -125,7 +132,7 @@ SRC blocks become code-block nodes; all others become org-block nodes."
                   (make-org-block :block-type type :content text))
               next))))
 
-(defun parse-affiliated (lines i)
+(defun parse-affiliated (lines i &optional (strip-indent 0))
   "Parse #+NAME: / #+HEADER: lines. When they precede a block, attach
 them to it; otherwise LINES[I] is an ordinary keyword."
   (let ((n (length lines)) (j i) (name nil) (headers '()))
@@ -136,8 +143,10 @@ them to it; otherwise LINES[I] is an ordinary keyword."
                       (setf headers (append headers (parse-header-args value))))
                      (t (loop-finish))))
              (incf j))
-    (if (and (< j n) (block-begin-type (aref lines j)))
-        (multiple-value-bind (node next) (parse-block lines j)
+    (if (and (< j n) (>= (indentation (aref lines j)) strip-indent)
+             (block-begin-type (aref lines j)))
+        (multiple-value-bind (node next) (parse-block lines j strip-indent)
+          (unless node (return-from parse-affiliated (values nil (1+ i))))
           (when headers
             (if (code-block-p node)
                 (setf (code-block-header-params node) headers)
@@ -231,6 +240,18 @@ check for the block loop; LIST-ITEM-MATCH reads the item itself."
          (or (= end n) (member (char line end) '(#\Space #\Tab)))
          start)))
 
+(defun parse-list-continuation (lines i indent)
+  "Keep prose following a child block in place, up to the next element."
+  (let ((j (1+ i)))
+    (loop while (and (< j (length lines))
+                     (> (indentation (aref lines j)) indent)
+                     (not (blank-line-p (aref lines j)))
+                     (not (element-start-p lines j)))
+          do (incf j))
+    (values (make-paragraph :text (join-lines (loop for k from i below j
+                                                   collect (trim (aref lines k)))))
+            j)))
+
 (defun parse-list (lines i)
   "Parse the (possibly nested) list starting at LINES[I]."
   (let* ((n (length lines))
@@ -260,9 +281,24 @@ check for the block loop; LIST-ITEM-MATCH reads the item itself."
                                      (setf j k)
                                      (loop-finish))))
                               ((<= (indentation line) indent) (loop-finish))
+                              ;; Consume a whole block before inspecting its
+                              ;; contents for bullets, blank lines or prose.
+                              ((or (block-begin-type line)
+                                   (prefix-p "#+name:" line) (prefix-p "#+header:" line))
+                               (multiple-value-bind (block next)
+                                   (parse-affiliated lines j (indentation line))
+                                 (if (or (null block) (org-keyword-p block))
+                                     (push (trim line) body)
+                                     (push block children))
+                                 (setf j next)))
                               ((list-item-indent line)
                                (multiple-value-bind (sub next) (parse-list lines j)
                                  (push sub children)
+                                 (setf j next)))
+                              (children
+                               (multiple-value-bind (prose next)
+                                   (parse-list-continuation lines j indent)
+                                 (push prose children)
                                  (setf j next)))
                               (t (push (trim line) body)
                                  (incf j)))))

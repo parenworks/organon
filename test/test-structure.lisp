@@ -45,6 +45,43 @@
     (is (equal '(2 1) (mapcar (lambda (l) (length (list-node-items l)))
                               (find-nodes doc #'list-node-p))))))
 
+(test blocks-in-list-items
+  (let ((doc (parse-org "1. Run this:
+
+   #+begin_src bash
+   echo one
+     - not a nested list
+
+   echo two
+   #+end_src
+   Follow up:
+   #+begin_example
+   output
+   #+end_example
+   - nested
+     #+name: answer
+     #+begin_src lisp
+     42
+     #+end_src
+2. Next step")))
+    (dolist (version (list doc (parse-org (emit-org doc))))
+      (let* ((items (list-node-items (first-node version #'list-node-p)))
+             (children (list-item-children (first items))))
+        (is (equal '("Run this:" "Next step") (mapcar #'list-item-text items)))
+        (is (= 4 (length children)))
+        (is (string= "Follow up:" (paragraph-text (second children))))
+        (is (string= "output" (org-block-content (third children))))
+        (is (equal (list (format nil "echo one~%  - not a nested list~%~%echo two") "42")
+                   (mapcar #'code-block-content (find-code-blocks version))))
+        (is (string= "answer" (named-block-name (first-node version #'named-block-p))))))))
+
+(test unclosed-list-block-preserves-following-heading
+  (let ((doc (parse-org "- Item
+  #+begin_src bash
+  unfinished
+* Next section")))
+    (is (equal '("Next section") (mapcar #'headline-title (find-headlines doc))))))
+
 (test parse-checkboxes
   (let* ((doc (parse-org "- [X] done
 - [ ] open

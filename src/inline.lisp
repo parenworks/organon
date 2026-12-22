@@ -209,7 +209,8 @@ inline-verbatim, inline-strike, inline-link, and inline-text nodes."
                      else append (remove nil (list (list-item-tag item)
                                                    (list-item-text item)))))
     (footnote-definition (list (footnote-definition-text node)))
-    (table (apply #'append (table-header node) (table-rows node)))))
+    (table (loop for row in (append (table-header node) (table-rows node))
+                 append row))))
 
 (defun find-inline (document predicate)
   "Return inline nodes in DOCUMENT satisfying PREDICATE, in document order."

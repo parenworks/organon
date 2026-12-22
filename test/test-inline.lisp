@@ -73,6 +73,15 @@
   (let ((text "*bold* /italic/ =code= ~verb~ +strike+ [[url][desc]]"))
     (is (string= text (organon:emit-inline (organon:parse-inline text))))))
 
+(test find-links-in-table-order
+  (let ((doc (organon:parse-org
+              "| [[file:first.org]] | Kind |
+| Label | [[file:second.org]] |
+|-------+------|
+| Body | [[file:third.org]] |")))
+    (is (equal '("file:first.org" "file:second.org" "file:third.org")
+               (mapcar #'organon:inline-link-url (organon:find-links doc))))))
+
 (test find-links-in-document
   (let ((doc (organon:parse-org
               "#+TITLE: Test

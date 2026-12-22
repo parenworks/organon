@@ -67,8 +67,10 @@ Quicklisp.
   ~VERSE~, ~EXPORT~, ...), upper or lower case, with ~#+NAME:~ and ~#+HEADER:~
 - Plain lists: ordered and unordered, nested or indented, checkboxes
   (~list-item-checkbox~ is ~:on~, ~:off~ or ~:trans~) and description
-  lists (~- term :: text~)
-- Tables, with header rows above the first rule
+  lists (~- term :: text~). Indented tables, blocks, sublists and following
+  paragraphs stay in document order in ~list-item-children~.
+- Tables, with header rows above the first rule and empty edge cells
+  preserved. ~find-links~ traverses header cells and body cells.
 - Drawers: ~:PROPERTIES:~ (~get-property~) and any other drawer such as
   ~:LOGBOOK:~ (~find-drawers~)
 - Footnote definitions (~[fn:label] text~) and inline references

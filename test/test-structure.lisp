@@ -168,6 +168,23 @@ spanning two lines.
     (is (= 1 (length nodes)))
     (is-true (inline-text-p (first nodes)))))
 
+(test nested-table-and-continuation
+  (let ((doc (parse-org "- Contract ::
+  | Input | Result |
+  |-------+--------|
+  || Empty input |
+  | Empty output ||
+  More text
+- Next")))
+    (dolist (tree (list doc (parse-org (emit-org doc))))
+      (let* ((items (list-node-items (first (document-children tree))))
+             (children (list-item-children (first items))))
+        (is (= 2 (length items)))
+        (is (equal "Contract" (list-item-tag (first items))))
+        (is (equal '(("Input" "Result")) (table-header (first children))))
+        (is (equal '(("" "Empty input") ("Empty output" "")) (table-rows (first children))))
+        (is (equal "More text" (paragraph-text (second children))))))))
+
 (test table-header
   (let* ((doc (parse-org "| a | b |
 |---+---|

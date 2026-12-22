@@ -291,6 +291,10 @@ check for the block loop; LIST-ITEM-MATCH reads the item itself."
                                      (push (trim line) body)
                                      (push block children))
                                  (setf j next)))
+                              ((prefix-p "|" line)
+                               (multiple-value-bind (table next) (parse-table lines j indent)
+                                 (push table children)
+                                 (setf j next)))
                               ((list-item-indent line)
                                (multiple-value-bind (sub next) (parse-list lines j)
                                  (push sub children)
@@ -303,12 +307,12 @@ check for the block loop; LIST-ITEM-MATCH reads the item itself."
                               (t (push (trim line) body)
                                  (incf j)))))
                  (let* ((full (join-lines (remove "" (reverse body) :test #'string=)))
-                        (sep (and (not ordered) (search " :: " full)))
+                        (sep (and (not ordered) (cl-ppcre:scan " ::(?:\\s|$)" full)))
                         (tag (and sep (subseq full 0 sep))))
                    (push (make-list-item :bullet bullet
                                          :checkbox checkbox
                                          :tag tag
-                                         :text (if sep (subseq full (+ sep 4)) full)
+                                         :text (if sep (subseq full (min (+ sep 4) (length full))) full)
                                          :children (nreverse children))
                          items)))))
     (values (make-list-node :ordered-p (and ordered t) :items (nreverse items))
@@ -321,12 +325,16 @@ check for the block loop; LIST-ITEM-MATCH reads the item itself."
   (and (> (length line) 1) (char= (char line 1) #\-)))
 
 (defun table-cells (line)
-  (mapcar #'trim (split-sequence:split-sequence #\| (string-trim "|" line))))
+  ;; Drop only the delimiters, not empty cells at the ends of a row.
+  (let ((end (if (and (> (length line) 1) (char= #\| (char line (1- (length line)))))
+                 (1- (length line)) (length line))))
+    (mapcar #'trim (split-sequence:split-sequence #\| line :start 1 :end end))))
 
-(defun parse-table (lines i)
+(defun parse-table (lines i &optional (parent-indent -1))
   "Parse a table. Rows above the first rule row become the header."
   (let ((n (length lines)) (j i) (rows '()) (header nil))
-    (loop while (and (< j n) (prefix-p "|" (aref lines j)))
+    (loop while (and (< j n) (prefix-p "|" (aref lines j))
+                     (> (indentation (aref lines j)) parent-indent))
           do (let ((line (trim (aref lines j))))
                (if (table-separator-p line)
                    (when (and (null header) rows)
